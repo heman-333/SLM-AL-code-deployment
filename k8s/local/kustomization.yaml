@@ -1,0 +1,48 @@
+# Local laptop deployment on Docker Desktop Kubernetes:
+#   docker build -t metascan:local .
+#   kubectl apply -k k8s/local
+# Reuses the production manifests in k8s/ and only overrides what differs locally.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: metascan
+resources:
+  - ../base
+  - catalog-mysql.yaml
+
+images:
+  - name: ghcr.io/OWNER/REPO
+    newName: metascan
+    newTag: local
+
+configMapGenerator:
+  - name: metascan-config
+    behavior: merge
+    literals:
+      - SOURCE_NAME=laptop-source
+      - CATALOG_DB_PORT=3306
+      - SAMPLE_VALUES=true
+
+secretGenerator:
+  - name: metascan-db
+    envs:
+      - source.env   # copy source.env.example -> source.env and fill in your source DB details
+    literals:
+      - CATALOG_DB_HOST=catalog-mysql.metascan.svc.cluster.local
+      - CATALOG_DB_USER=metascan
+      - CATALOG_DB_PASSWORD=metascanpw
+
+patches:
+  # use the locally built image, never pull from a registry
+  - target: { kind: CronJob, name: metascan }
+    patch: |-
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  # laptop has ~8 GB for Docker: shrink Ollama's footprint (qwen2.5:1.5b needs ~2 GB)
+  - target: { kind: Deployment, name: ollama }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests: { cpu: "1", memory: 2Gi }
+          limits:   { cpu: "4", memory: 4Gi }

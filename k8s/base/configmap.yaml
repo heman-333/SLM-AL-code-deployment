@@ -1,0 +1,22 @@
+# Non-secret settings. Passwords/hosts live in the `metascan-db` Secret, which the
+# GitHub Actions deploy job creates from GitHub Environment secrets.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: metascan-config
+data:
+  SOURCE_NAME: "sales-prod"
+  SOURCE_DB_PORT: "3306"
+  CATALOG_DB_PORT: "3306"
+  CATALOG_DB_DATABASE: "metadata_catalog"
+  INCLUDE_SCHEMAS: ""
+  EXCLUDE_SCHEMAS: ""
+  SLM_ENABLED: "true"
+  SLM_URL: "http://ollama.metascan.svc.cluster.local:11434"
+  SLM_MODEL: "qwen2.5:1.5b"
+  SLM_TIMEOUT: "180"
+  SLM_AUTO_PULL: "true"
+  SAMPLE_VALUES: "false"
+  SAMPLE_LIMIT: "3"
+  FORCE_ENRICH: "false"
+  LOG_LEVEL: "INFO"

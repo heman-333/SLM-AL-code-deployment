@@ -1,0 +1,61 @@
+# Local end-to-end environment:  docker compose up --build
+#   source-db  : a sample MySQL "to be scanned" (port 3307)
+#   catalog-db : your metadata MySQL (port 3308)
+#   ollama     : the small language model server (port 11434)
+#   scanner    : this project, runs once and exits
+services:
+  source-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpw
+    ports: ["3307:3306"]
+    volumes:
+      - ./local/source-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-prootpw"]
+      interval: 5s
+      retries: 30
+
+  catalog-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpw
+      MYSQL_DATABASE: metadata_catalog
+      MYSQL_USER: metascan
+      MYSQL_PASSWORD: metascanpw
+    ports: ["3308:3306"]
+    volumes:
+      - catalog-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-prootpw"]
+      interval: 5s
+      retries: 30
+
+  ollama:
+    image: ollama/ollama:latest
+    ports: ["11434:11434"]
+    volumes:
+      - ollama-models:/root/.ollama
+
+  scanner:
+    build: .
+    depends_on:
+      source-db: { condition: service_healthy }
+      catalog-db: { condition: service_healthy }
+      ollama: { condition: service_started }
+    environment:
+      SOURCE_NAME: local-shop
+      SOURCE_DB_HOST: source-db
+      SOURCE_DB_USER: metascan_ro
+      SOURCE_DB_PASSWORD: readonlypw
+      CATALOG_DB_HOST: catalog-db
+      CATALOG_DB_USER: metascan
+      CATALOG_DB_PASSWORD: metascanpw
+      CATALOG_DB_DATABASE: metadata_catalog
+      SLM_URL: http://ollama:11434
+      SLM_MODEL: qwen2.5:1.5b
+      SAMPLE_VALUES: "true"
+
+volumes:
+  catalog-data:
+  ollama-models:

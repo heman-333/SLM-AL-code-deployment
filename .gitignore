@@ -1,0 +1,11 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.env
+k8s/base/secret.yaml
+k8s/local/source.env
+sources/*.env
+!sources/example.env

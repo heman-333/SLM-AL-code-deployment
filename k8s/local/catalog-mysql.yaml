@@ -1,0 +1,69 @@
+# Catalog (metadata) MySQL running inside the local cluster.
+# In production this is your real catalog DB server instead.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: catalog-mysql
+type: Opaque
+stringData:
+  MYSQL_ROOT_PASSWORD: rootpw
+  MYSQL_DATABASE: metadata_catalog
+  MYSQL_USER: metascan
+  MYSQL_PASSWORD: metascanpw
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: catalog-mysql-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-mysql
+  labels: { app: catalog-mysql }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: catalog-mysql }
+  template:
+    metadata:
+      labels: { app: catalog-mysql }
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.4
+          envFrom:
+            - secretRef: { name: catalog-mysql }
+          ports:
+            - containerPort: 3306
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -p\"$MYSQL_ROOT_PASSWORD\""]
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits:   { memory: 1Gi }
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: catalog-mysql-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog-mysql
+spec:
+  selector: { app: catalog-mysql }
+  ports:
+    - port: 3306
+      targetPort: 3306

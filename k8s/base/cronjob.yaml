@@ -1,0 +1,48 @@
+# The scanner is a batch job (run, then exit), so a CronJob is the right
+# Kubernetes object - not a Deployment that would sit idle between scans.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: metascan
+spec:
+  schedule: "0 2 * * *"            # every night at 02:00 (cluster timezone, or set timeZone below)
+  timeZone: "Asia/Kolkata"
+  concurrencyPolicy: Forbid        # never two scans of the same source at once
+  # Finished scan pods are not kept: each run's result and full log are stored in the
+  # catalog DB (tables scan_run + scan_log), so the Job and its pod are deleted at once.
+  successfulJobsHistoryLimit: 0
+  failedJobsHistoryLimit: 0
+  jobTemplate:
+    spec:
+      backoffLimit: 2              # retry temporary problems (network blip, DB restarting)...
+      podFailurePolicy:            # ...but not ones a retry cannot fix
+        rules:
+          - action: FailJob        # exit code 3 = login refused etc.: fail at once, no retries
+            onExitCodes:
+              containerName: metascan
+              operator: In
+              values: [3]
+      activeDeadlineSeconds: 7200  # kill a stuck scan after 2h
+      ttlSecondsAfterFinished: 0   # delete Job + pod as soon as it completes or fails
+      template:
+        metadata:
+          labels: { app: metascan }
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: metascan
+              image: metascan          # replaced by kustomize with ghcr.io/<owner>/<repo>:<git-sha>
+              envFrom:
+                - configMapRef: { name: metascan-config }
+                - secretRef:    { name: metascan-db }
+              resources:
+                requests: { cpu: 100m, memory: 128Mi }
+                limits:   { cpu: 500m, memory: 512Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
